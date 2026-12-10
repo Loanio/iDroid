@@ -86,6 +86,7 @@
 
 #include "display_out.hpp"
 
+namespace {
 void say(const char* fmt, ...);
 
 // A PanVK build can be selected by the app process. libadrenotools returns a private
@@ -133,6 +134,7 @@ bool open() {
   return true;
 }
 }  // namespace panvk
+}  // namespace
 
 
 // SIGUSR2: every thread's frames (module + offset), for a call that never comes back from the
