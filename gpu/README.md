@@ -73,6 +73,14 @@ Where the host does not start (no GPU the library takes, a package built without
 `build/gpu`), the app boots iOS on the CPU as before. An empty file `no-gpu` in the
 app's `files` directory does the same on purpose. The host's log is `files/gpu-host.log`.
 
+### Mali GPUs
+
+For supported Mali devices, `scripts/build-panvk.sh` downloads a verified Android PanVK release
+for `/dev/mali0` and builds the app-local Vulkan loader hooks. Run it before
+`scripts/build-apk.sh` to include the driver in the package. The app selects this driver for its
+GPU host; the existing Metal bundle and guest protocol stay the same.
+
+
 ```sh
 scripts/gpu-sources.sh && scripts/build-gpu.sh && scripts/build.sh && scripts/build-apk.sh
 scripts/demo.sh                 # installs the app and the firmware, and opens it
