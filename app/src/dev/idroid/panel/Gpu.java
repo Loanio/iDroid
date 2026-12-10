@@ -33,6 +33,7 @@ final class Gpu {
     /** The host's socket, in the abstract namespace: this app's processes alone may connect. */
     private static final String SOCKET = "@dev.idroid.panel.gpu";
     private static final String BUNDLE = "assets/gpu/reims-graphics.bundle/";
+    private static final String PANVK = "assets/gpu/panvk/libvulkan_panfrost.so";
     static final String[] PROGRAMS = {"libgpuhost.so", "libreims_vgpu_compile.so", "libidroidrelay.so"};
 
     private Gpu() { }
@@ -64,6 +65,7 @@ final class Gpu {
                     .directory(dir)
                     .redirectErrorStream(true)
                     .redirectOutput(log);
+            configurePanvk(c, b, dir);
             // The library keeps its caches (compiled pipelines) under HOME.
             b.environment().put("HOME", dir.getPath());
             b.environment().put("TMPDIR", new File(dir, "tmp").getPath());
@@ -158,6 +160,37 @@ final class Gpu {
                 }
             }
         }
+    }
+
+    /** Selects the APK's PanVK HAL for this host process when the package includes it. */
+    private static void configurePanvk(Context c, ProcessBuilder b, File gpuDir) throws IOException {
+        File driverDir = new File(gpuDir, "panvk");
+        File driver = new File(driverDir, "libvulkan_panfrost.so");
+        try (ZipFile apk = new ZipFile(c.getApplicationInfo().sourceDir)) {
+            ZipEntry entry = apk.getEntry(PANVK);
+            if (entry == null) return;
+            driverDir.mkdirs();
+            byte[] bytes;
+            try (InputStream in = apk.getInputStream(entry)) {
+                bytes = readAll(in);
+            }
+            if (!driver.exists() || driver.length() != bytes.length ||
+                    !java.util.Arrays.equals(bytes, readAll(driver))) {
+                File fresh = new File(driver.getPath() + ".new");
+                try (OutputStream out = new FileOutputStream(fresh)) {
+                    out.write(bytes);
+                }
+                if (!fresh.renameTo(driver)) throw new IOException("cannot install PanVK driver");
+            }
+            if (!driver.setReadable(true, true) || !driver.setExecutable(true, true))
+                throw new IOException("cannot prepare PanVK driver");
+        }
+        b.environment().put("IDROID_PANVK_DIR", driverDir.getPath());
+        b.environment().put("IDROID_PANVK_LIBRARY", driver.getName());
+        b.environment().put("IDROID_NATIVE_LIB_DIR", c.getApplicationInfo().nativeLibraryDir);
+        b.environment().put("IDROID_PANVK", "1");
+        b.environment().put("PANVK_DEBUG", "startup");
+        b.environment().put("MESA_LOG", new File(gpuDir, "panvk.log").getPath());
     }
 
     private static byte[] readAll(InputStream in) throws IOException {
