@@ -1,0 +1,72 @@
+diff --git a/crates/metal2vulkan-runtime/src/floor.rs b/crates/metal2vulkan-runtime/src/floor.rs
+index ce0d17137ac7e72d8f23b924c25fda476ecf8b31..3b1ef302065cb6daf9efa1e855967a545b9752c 100644
+--- a/crates/metal2vulkan-runtime/src/floor.rs
++++ b/crates/metal2vulkan-runtime/src/floor.rs
+@@ -1016,6 +1016,9 @@ pub(crate) struct Queried {
+     pub(crate) limits: vk::PhysicalDeviceLimits,
+     pub(crate) vulkan12: vk::PhysicalDeviceVulkan12Properties<'static>,
+     pub(crate) features: Features,
++    /// Whether iDroid selected its app-local PanVK driver for driver-specific feature handling.
++    pub(crate) panvk_compat: bool,
+     pub(crate) extensions: Vec<CString>,
+     pub(crate) families: Vec<vk::QueueFamilyProperties>,
+     pub(crate) memory: vk::PhysicalDeviceMemoryProperties,
+@@ -1290,6 +1293,7 @@ unsafe fn query(
+             limits: vk::PhysicalDeviceLimits::default(),
+             vulkan12: vk::PhysicalDeviceVulkan12Properties::default(),
+             features: Features::default(),
++            panvk_compat: std::env::var_os("IDROID_PANVK").is_some(),
+             extensions: Vec::new(),
+             families: Vec::new(),
+             memory: vk::PhysicalDeviceMemoryProperties::default(),
+@@ -1495,6 +1499,9 @@ pub(crate) fn decide(device: &Queried) -> Result<Capabilities, BelowFloor> {
+         .any(|name| name.as_c_str() == ash::khr::portability_subset::NAME);
+     let portability: &[Feature] = if portability { PORTABILITY } else { &[] };
+     for feature in REQUIRED.iter().chain(portability) {
++        let supported = *(feature.field)(&mut reported) == vk::TRUE;
++        if !supported
++            && device.panvk_compat
++            && feature.member == "shader_tessellation_and_geometry_point_size"
++        {
++            continue;
++        }
++        if supported {
+             *(feature.field)(&mut features) = vk::TRUE;
+         } else {
+diff --git a/crates/metal2vulkan-runtime/src/instance.rs b/crates/metal2vulkan-runtime/src/instance.rs
+index 86ea85bb8750c9a618a04786fb2d3a8a9c3821bf..9b5161c6ff55120ec90075030c40682a59545753 100644
+--- a/crates/metal2vulkan-runtime/src/instance.rs
++++ b/crates/metal2vulkan-runtime/src/instance.rs
+@@ -216,6 +216,20 @@ const LOADER_NAMES: &[&str] = if cfg!(windows) {
+ ///
+ /// `path`, where given, is a Vulkan loader.
+ unsafe fn load(path: Option<&Path>) -> Result<ash::Entry, ash::LoadingError> {
++    #[cfg(target_os = "android")]
++    if let Some(address) = std::env::var("IDROID_VULKAN_GIPA")
++        .ok()
++        .and_then(|value| usize::from_str_radix(value.trim_start_matches("0x"), 16).ok())
++        .filter(|address| *address != 0)
++    {
++        // The Android host owns the adrenotools loader handle for the process lifetime.
++        let get_instance_proc_addr = unsafe {
++            std::mem::transmute::<usize, vk::PFN_vkGetInstanceProcAddr>(address)
++        };
++        return Ok(unsafe {
++            ash::Entry::from_static_fn(ash::StaticFn { get_instance_proc_addr })
++        });
++    }
+     // SAFETY: the library is the caller's loader, or the system's under a loader's standard name;
+     // loading a loader runs its initialisation and nothing else.
+     let from = |name: &std::ffi::OsStr| unsafe { ash::Entry::load_from(name) };
+diff --git a/crates/metal2vulkan-runtime/src/tests/floor.rs b/crates/metal2vulkan-runtime/src/tests/floor.rs
+index 945e7bf920e5e959858539e5310fac73acf213fc..1ef436e7643faa47e724cbb72c89d5dac89c48d5 100644
+--- a/crates/metal2vulkan-runtime/src/tests/floor.rs
++++ b/crates/metal2vulkan-runtime/src/tests/floor.rs
+@@ -149,6 +149,7 @@ pub(super) fn at_the_floor() -> Queried {
+             .max_per_stage_update_after_bind_resources(6 * 65_536 + 8)
+             .max_update_after_bind_descriptors_in_all_pools(6 * 65_536 + 3 * 8000),
+         features,
++        panvk_compat: false,
+         extensions: DEVICE_EXTENSIONS
+             .iter()
+             .map(|&name| name.to_owned())
