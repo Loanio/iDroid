@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Stages the current JimVulkan PanVK driver and builds its app-local Android loader hooks.
+# Stages the G925-targeted PanVK driver and builds its app-local Android loader hooks.
 # Run from Linux or WSL with curl, unzip, CMake, Ninja and Android NDK 29 installed.
 set -eu
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -10,9 +10,9 @@ NDK=${ANDROID_NDK:-$SDK/ndk/29.0.14206865}
 SRC=$REPO/work/src
 TOOLS=$SRC/libadrenotools
 OUT=$REPO/build/gpu
-PANVK_PACKAGE=$OUT/mali-panvk-27.0.0-devel-r10.zip
-PANVK_URL=https://github.com/JimVulkan/mali-panvk/releases/download/v1.6.0/mali-panvk-27.0.0-devel-r10.zip
-PANVK_SHA256=7e97db4d79d81ec9461d1e0676b62a865561cb56e21c151693aa25ffbe749f1c
+PANVK_PACKAGE=$OUT/panvk-g925-v0.0.3.zip
+PANVK_URL=https://github.com/adesyaefull/panvk-kbase-android-g925-release/releases/download/v0.0.3-csf-20261206/PanVK-Kbase-Android-g925-v13-csf-v0.0.3-Mesa-27.0.0-devel-eed0ec65125.zip
+PANVK_SHA256=9cf409a88001447da8a59d6e33c67d921640e59c36202179a657d7bca767bb38
 
 mkdir -p "$SRC" "$OUT/panvk" "$OUT/adrenotools"
 curl -fL --retry 3 "$PANVK_URL" -o "$PANVK_PACKAGE"
