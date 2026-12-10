@@ -107,6 +107,7 @@ final class Gpu {
                     .directory(dir)
                     .redirectErrorStream(true)
                     .redirectOutput(log);
+            configurePanvk(c, b, dir);
             b.environment().put("HOME", dir.getPath());
             b.environment().put("TMPDIR", new File(dir, "tmp").getPath());
             p = b.start();
