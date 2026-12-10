@@ -58,7 +58,7 @@ index 86ea85bb8750c9a618a04786fb2d3a8a9c3821bf..9b5161c6ff55120ec90075030c40682a
 +        });
 +    }
      // SAFETY: the library is the caller's loader, or the system's under a loader's standard name;
-     // loading its initialisation and nothing else.
+     // loading a loader runs its initialisation and nothing else.
      let from = |name: &std::ffi::OsStr| unsafe { ash::Entry::load_from(name) };
 diff --git a/crates/metal2vulkan-runtime/src/tests/floor.rs b/crates/metal2vulkan-runtime/src/tests/floor.rs
 index 945e7bf920e5e959858539e5310fac73acf213fc..1ef436e7643faa47e724cbb72c89d5dac89c48d5 100644
