@@ -8,6 +8,8 @@ import android.util.Log;
 import android.view.Display;
 
 import java.io.File;
+import java.io.BufferedReader;
+import java.io.FileReader;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -49,6 +51,7 @@ final class Gpu {
         String libs = c.getApplicationInfo().nativeLibraryDir;
         File host = new File(libs, HOST);
         if (!host.exists() || new File(home, "no-gpu").exists()) return Collections.emptyList();
+        if (isListening()) return options(c);
         File dir = new File(home, "gpu"), log = new File(home, "gpu-host.log");
         new File(dir, "tmp").mkdirs();
         try {
@@ -86,6 +89,21 @@ final class Gpu {
             Log.w(TAG, "no GPU's host: drawing on the CPU", e);
         }
         return Collections.emptyList();
+    }
+
+    /** Whether an earlier app process still owns the host's abstract seqpacket socket. */
+    private static boolean isListening() {
+        try (BufferedReader r = new BufferedReader(new FileReader("/proc/net/unix"))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                String[] fields = line.trim().split("\\s+");
+                if (fields.length >= 8 && "0005".equals(fields[4]) && "01".equals(fields[5])
+                        && SOCKET.equals(fields[fields.length - 1])) return true;
+            }
+        } catch (IOException | SecurityException e) {
+            Log.w(TAG, "cannot check the GPU host socket", e);
+        }
+        return false;
     }
 
     enum Probe { YES, NO_HOST, REFUSED }
