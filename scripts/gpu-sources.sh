@@ -24,7 +24,12 @@ while read -r name url rev; do
         # New files count once git knows of them (intent to add). Whole object names, so
         # the patch reads the same from any clone.
         git -C "$dir" add -N .
-        git -C "$dir" diff --full-index > "$patch"
+        if [ "$name" = metal2vulkan ]; then
+            git -C "$dir" diff --full-index -- . ':(exclude)crates/metal2vulkan-runtime/src/instance.rs' ':(exclude)crates/metal2vulkan-runtime/src/floor.rs' ':(exclude)crates/metal2vulkan-runtime/src/tests/floor.rs' > "$patch"
+            git -C "$dir" diff --full-index -- crates/metal2vulkan-runtime/src/instance.rs crates/metal2vulkan-runtime/src/floor.rs crates/metal2vulkan-runtime/src/tests/floor.rs > "$REPO/gpu/patches/metal2vulkan-panvk.patch"
+        else
+            git -C "$dir" diff --full-index > "$patch"
+        fi
         echo "$name: $(grep -c '^diff --git' "$patch") files' changes saved to gpu/patches/$name.patch"
         continue
     fi
@@ -35,13 +40,25 @@ while read -r name url rev; do
         git -C "$dir" fetch -q --depth 1 origin "$rev"
         git -C "$dir" checkout -q --detach FETCH_HEAD
         git -C "$dir" apply --intent-to-add --whitespace=nowarn "$patch"
+        if [ "$name" = metal2vulkan ]; then
+            git -C "$dir" apply --intent-to-add --whitespace=nowarn "$REPO/gpu/patches/metal2vulkan-panvk.patch"
+        fi
         echo "$name: $rev with gpu/patches/$name.patch, in $dir"
         continue
     fi
     if [ "$(git -C "$dir" rev-parse HEAD)" != "$rev" ]; then
         echo "$name: $dir is at $(git -C "$dir" rev-parse --short HEAD), the patch is against ${rev:0:7}"
         status=1
-    elif git -C "$dir" diff --full-index | cmp -s - "$patch"; then
+    elif [ "$name" = metal2vulkan ] && \
+         git -C "$dir" diff --full-index -- . ':(exclude)crates/metal2vulkan-runtime/src/instance.rs' ':(exclude)crates/metal2vulkan-runtime/src/floor.rs' ':(exclude)crates/metal2vulkan-runtime/src/tests/floor.rs' | cmp -s - "$patch" && \
+         git -C "$dir" diff --full-index -- crates/metal2vulkan-runtime/src/instance.rs crates/metal2vulkan-runtime/src/floor.rs crates/metal2vulkan-runtime/src/tests/floor.rs | cmp -s - "$REPO/gpu/patches/metal2vulkan-panvk.patch"; then
+        echo "$name: matches its GPU and PanVK patches"
+    elif [ "$name" = metal2vulkan ] && \
+         git -C "$dir" diff --full-index -- . ':(exclude)crates/metal2vulkan-runtime/src/instance.rs' ':(exclude)crates/metal2vulkan-runtime/src/floor.rs' ':(exclude)crates/metal2vulkan-runtime/src/tests/floor.rs' | cmp -s - "$patch" && \
+         git -C "$dir" diff --quiet -- crates/metal2vulkan-runtime/src/instance.rs crates/metal2vulkan-runtime/src/floor.rs crates/metal2vulkan-runtime/src/tests/floor.rs; then
+        git -C "$dir" apply --intent-to-add --whitespace=nowarn "$REPO/gpu/patches/metal2vulkan-panvk.patch"
+        echo "$name: applied the PanVK loader patch"
+    elif [ "$name" != metal2vulkan ] && git -C "$dir" diff --full-index | cmp -s - "$patch"; then
         echo "$name: matches gpu/patches/$name.patch"
     else
         echo "$name: $dir differs from gpu/patches/$name.patch (gpu-sources.sh save writes its changes there)"
