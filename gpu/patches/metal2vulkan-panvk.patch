@@ -1,17 +1,16 @@
 diff --git a/crates/metal2vulkan-runtime/src/floor.rs b/crates/metal2vulkan-runtime/src/floor.rs
-index ce0d17137ac7e72d8f23b924c25fda476ecf8b31..3b1ef302065cb6daf9efa1e855967a545b9752c 100644
+index ce0d17137ac7e72d8f23b924c25fda476ecf8b31..e2932fddb833418cab7c53d248c84dba465cba33 100644
 --- a/crates/metal2vulkan-runtime/src/floor.rs
 +++ b/crates/metal2vulkan-runtime/src/floor.rs
-@@ -1016,6 +1016,9 @@ pub(crate) struct Queried {
+@@ -1016,6 +1016,8 @@ pub(crate) struct Queried {
      pub(crate) limits: vk::PhysicalDeviceLimits,
      pub(crate) vulkan12: vk::PhysicalDeviceVulkan12Properties<'static>,
      pub(crate) features: Features,
-+    /// Whether iDroid selected its app-local PanVK driver for driver-specific feature handling.
++    /// Whether iDroid selected its app-local PanVK driver, for driver-specific floor handling.
 +    pub(crate) panvk_compat: bool,
-     pub(crate) extensions: Vec<CString>,
-     pub(crate) families: Vec<vk::QueueFamilyProperties>,
+     pub(crate) extensions: Vec<vk::QueueFamilyProperties>,
      pub(crate) memory: vk::PhysicalDeviceMemoryProperties,
-@@ -1290,6 +1293,7 @@ unsafe fn query(
+@@ -1290,6 +1292,7 @@ unsafe fn query(
              limits: vk::PhysicalDeviceLimits::default(),
              vulkan12: vk::PhysicalDeviceVulkan12Properties::default(),
              features: Features::default(),
@@ -19,10 +18,11 @@ index ce0d17137ac7e72d8f23b924c25fda476ecf8b31..3b1ef302065cb6daf9efa1e855967a54
              extensions: Vec::new(),
              families: Vec::new(),
              memory: vk::PhysicalDeviceMemoryProperties::default(),
-@@ -1495,6 +1499,9 @@ pub(crate) fn decide(device: &Queried) -> Result<Capabilities, BelowFloor> {
+@@ -1495,7 +1498,14 @@ pub(crate) fn decide(device: &Queried) -> Result<Capabilities, BelowFloor> {
          .any(|name| name.as_c_str() == ash::khr::portability_subset::NAME);
      let portability: &[Feature] = if portability { PORTABILITY } else { &[] };
      for feature in REQUIRED.iter().chain(portability) {
+-        if *(feature.field)(&mut reported) == vk::TRUE {
 +        let supported = *(feature.field)(&mut reported) == vk::TRUE;
 +        if !supported
 +            && device.panvk_compat
@@ -33,6 +33,7 @@ index ce0d17137ac7e72d8f23b924c25fda476ecf8b31..3b1ef302065cb6daf9efa1e855967a54
 +        if supported {
              *(feature.field)(&mut features) = vk::TRUE;
          } else {
+             missing.push(Missing::Feature {
 diff --git a/crates/metal2vulkan-runtime/src/instance.rs b/crates/metal2vulkan-runtime/src/instance.rs
 index 86ea85bb8750c9a618a04786fb2d3a8a9c3821bf..9b5161c6ff55120ec90075030c40682a59545753 100644
 --- a/crates/metal2vulkan-runtime/src/instance.rs
@@ -55,7 +56,7 @@ index 86ea85bb8750c9a618a04786fb2d3a8a9c3821bf..9b5161c6ff55120ec90075030c40682a
 +            ash::Entry::from_static_fn(ash::StaticFn { get_instance_proc_addr })
 +        });
 +    }
-     // SAFETY: the library is the caller's loader, or the system's under a loader's standard name;
+     // The library is the caller's loader, or the system's under a loader's standard name;
      // loading a loader runs its initialisation and nothing else.
      let from = |name: &std::ffi::OsStr| unsafe { ash::Entry::load_from(name) };
 diff --git a/crates/metal2vulkan-runtime/src/tests/floor.rs b/crates/metal2vulkan-runtime/src/tests/floor.rs
