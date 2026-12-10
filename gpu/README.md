@@ -76,7 +76,7 @@ app's `files` directory does the same on purpose. The host's log is `files/gpu-h
 ### Mali GPUs
 
 For supported Mali devices, `scripts/build-panvk.sh` downloads a verified Android PanVK release
-for `/dev/mali0` and builds the app-local Vulkan loader hooks. Run it before
+for `/dev/mali0` and builds the app-local Vulkan loader hooks. Run `bash scripts/build-panvk.sh` before
 `scripts/build-apk.sh` to include the driver in the package. The app selects this driver for its
 GPU host; the existing Metal bundle and guest protocol stay the same.
 
