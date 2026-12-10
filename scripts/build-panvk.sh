@@ -18,11 +18,11 @@ NOTICE_URL=https://raw.githubusercontent.com/zenithblue-oss/panvk-kbase-android/
 
 mkdir -p "$SRC" "$OUT/panvk" "$OUT/adrenotools"
 curl -fL --retry 3 "$PANVK_URL" -o "$PANVK_PACKAGE"
-printf '%s  %s\n' "$PANVK_SHA256" "$PANVK_PACKAGE" | sha256sum -c -
+printf '%s  %s\n' "$PANVK_SHA256" "$PANVK_PACKAGE" | shasum -a 256 -c -
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 unzip -oq "$PANVK_PACKAGE" -d "$stage"
-printf '%s  %s\n' "$DRIVER_SHA256" "$stage/libvulkan_panfrost.so" | sha256sum -c -
+printf '%s  %s\n' "$DRIVER_SHA256" "$stage/libvulkan_panfrost.so" | shasum -a 256 -c -
 cp "$stage/libvulkan_panfrost.so" "$OUT/panvk/"
 cp "$stage/meta.json" "$OUT/panvk/"
 curl -fL --retry 3 "$NOTICE_URL" -o "$OUT/panvk/NOTICE.txt"
