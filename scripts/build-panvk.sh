@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Stages the prebuilt G925-tested PanVK driver and builds its app-local Android loader hooks.
+# Stages the current JimVulkan PanVK driver and builds its app-local Android loader hooks.
 # Run from Linux or WSL with curl, unzip, CMake, Ninja and Android NDK 29 installed.
 set -eu
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -10,11 +10,9 @@ NDK=${ANDROID_NDK:-$SDK/ndk/29.0.14206865}
 SRC=$REPO/work/src
 TOOLS=$SRC/libadrenotools
 OUT=$REPO/build/gpu
-PANVK_PACKAGE=$OUT/Mesa-PanVK-Android-v26.3.1-adrenotools.zip
-PANVK_URL=https://github.com/zenithblue-oss/panvk-kbase-android/releases/download/panvk-kbase-v26.3.1/Mesa-PanVK-Android-v26.3.1-795ca7ff-adrenotools.zip
-PANVK_SHA256=7e2e9987bbebefb06f52b2570e61e6208503d4d3a10a395b97aea9b6e1fad9e4
-DRIVER_SHA256=62c2b3f98ca987d5ab50b6f01e2d2c1c5b3ee995fe93666aa5da9415f65c3348
-NOTICE_URL=https://raw.githubusercontent.com/zenithblue-oss/panvk-kbase-android/panvk-kbase-v26.3.1/NOTICE.md
+PANVK_PACKAGE=$OUT/mali-panvk-27.0.0-devel-r10.zip
+PANVK_URL=https://github.com/JimVulkan/mali-panvk/releases/download/v1.6.0/mali-panvk-27.0.0-devel-r10.zip
+PANVK_SHA256=7e97db4d79d81ec9461d1e0676b62a865561cb56e21c151693aa25ffbe749f1c
 
 mkdir -p "$SRC" "$OUT/panvk" "$OUT/adrenotools"
 curl -fL --retry 3 "$PANVK_URL" -o "$PANVK_PACKAGE"
@@ -22,10 +20,9 @@ printf '%s  %s\n' "$PANVK_SHA256" "$PANVK_PACKAGE" | shasum -a 256 -c -
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 unzip -oq "$PANVK_PACKAGE" -d "$stage"
-printf '%s  %s\n' "$DRIVER_SHA256" "$stage/libvulkan_panfrost.so" | shasum -a 256 -c -
 cp "$stage/libvulkan_panfrost.so" "$OUT/panvk/"
 cp "$stage/meta.json" "$OUT/panvk/"
-curl -fL --retry 3 "$NOTICE_URL" -o "$OUT/panvk/NOTICE.txt"
+cp "$stage/NOTICE.txt" "$OUT/panvk/"
 if [ ! -d "$TOOLS/.git" ]; then
   git clone --depth 1 --recurse-submodules https://github.com/bylaws/libadrenotools.git "$TOOLS"
 fi
@@ -43,10 +40,7 @@ git -C "$TOOLS" submodule update --init --recursive
   cat "$TOOLS/lib/linkernsbypass/LICENSE"
 } > "$OUT/panvk/ADRENOTOOLS-LICENSE.txt"
 
-cmake -S "$TOOLS" -B "$OUT/adrenotools-build" -G Ninja \
-  -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DBUILD_SHARED_LIBS=ON \
-  -DCMAKE_BUILD_TYPE=Release
+cmake -S "$TOOLS" -B "$OUT/adrenotools-build" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DBUILD_SHARED_LIBS=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build "$OUT/adrenotools-build" --parallel
 for lib in libadrenotools.so libmain_hook.so libfile_redirect_hook.so libgsl_alloc_hook.so libhook_impl.so; do
   built=$(find "$OUT/adrenotools-build" -type f -name "$lib" -print -quit)
