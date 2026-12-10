@@ -8,7 +8,8 @@ index ce0d17137ac7e72d8f23b924c25fda476ecf8b31..e2932fddb833418cab7c53d248c84dba
      pub(crate) features: Features,
 +    /// Whether iDroid selected its app-local PanVK driver, for driver-specific floor handling.
 +    pub(crate) panvk_compat: bool,
-     pub(crate) extensions: Vec<vk::QueueFamilyProperties>,
+     pub(crate) extensions: Vec<CString>,
+     pub(crate) families: Vec<vk::QueueFamilyProperties>,
      pub(crate) memory: vk::PhysicalDeviceMemoryProperties,
 @@ -1290,6 +1292,7 @@ unsafe fn query(
              limits: vk::PhysicalDeviceLimits::default(),
@@ -56,8 +57,8 @@ index 86ea85bb8750c9a618a04786fb2d3a8a9c3821bf..9b5161c6ff55120ec90075030c40682a
 +            ash::Entry::from_static_fn(ash::StaticFn { get_instance_proc_addr })
 +        });
 +    }
-     // The library is the caller's loader, or the system's under a loader's standard name;
-     // loading a loader runs its initialisation and nothing else.
+     // SAFETY: the library is the caller's loader, or the system's under a loader's standard name;
+     // loading its initialisation and nothing else.
      let from = |name: &std::ffi::OsStr| unsafe { ash::Entry::load_from(name) };
 diff --git a/crates/metal2vulkan-runtime/src/tests/floor.rs b/crates/metal2vulkan-runtime/src/tests/floor.rs
 index 945e7bf920e5e959858539e5310fac73acf213fc..1ef436e7643faa47e724cbb72c89d5dac89c48d5 100644
