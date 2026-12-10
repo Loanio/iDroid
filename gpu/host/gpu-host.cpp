@@ -86,6 +86,55 @@
 
 #include "display_out.hpp"
 
+void say(const char* fmt, ...);
+
+// A PanVK build can be selected by the app process. libadrenotools returns a private
+// Android Vulkan loader whose HMI hook loads the app-bundled PanVK HAL.
+namespace panvk {
+using OpenLoader = void* (*)(int, int, const char*, const char*, const char*, const char*, const char*, void**);
+constexpr int kCustomDriver = 1;
+static void* tools;
+static void* loader;
+
+bool open() {
+  const char* driver_dir = getenv("IDROID_PANVK_DIR");
+  const char* library = getenv("IDROID_PANVK_LIBRARY");
+  const char* native_dir = getenv("IDROID_NATIVE_LIB_DIR");
+  if (!driver_dir || !library || !native_dir) return true;
+
+  const std::string tools_path = std::string(native_dir) + "/libadrenotools.so";
+  const std::string driver_path = std::string(driver_dir) + "/";
+  tools = dlopen(tools_path.c_str(), RTLD_NOW | RTLD_LOCAL);
+  if (!tools) {
+    say("PanVK loader unavailable: %s", dlerror());
+    return false;
+  }
+  auto open_loader = reinterpret_cast<OpenLoader>(dlsym(tools, "adrenotools_open_libvulkan"));
+  if (!open_loader) {
+    say("PanVK loader API unavailable: %s", dlerror());
+    return false;
+  }
+  loader = open_loader(RTLD_NOW | RTLD_LOCAL, kCustomDriver, nullptr, native_dir,
+                       driver_path.c_str(), library,
+                       nullptr, nullptr);
+  if (!loader) {
+    say("PanVK driver could not be loaded");
+    return false;
+  }
+  void* gipa = dlsym(loader, "vkGetInstanceProcAddr");
+  if (!gipa) {
+    say("PanVK Vulkan entry point unavailable: %s", dlerror());
+    return false;
+  }
+  char address[2 + sizeof(uintptr_t) * 2 + 1];
+  snprintf(address, sizeof address, "0x%llx", static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(gipa)));
+  setenv("IDROID_VULKAN_GIPA", address, 1);
+  say("PanVK Vulkan loader ready");
+  return true;
+}
+}  // namespace panvk
+
+
 // SIGUSR2: every thread's frames (module + offset), for a call that never comes back from the
 // library or the driver. Each thread writes its own, one at a time.
 namespace threads {
@@ -359,6 +408,7 @@ class Host {
       config.window = &window;
     }
     if (ram_size_) config.memory_map = &ram_map;
+    if (!panvk::open()) return false;
     RvgStatus status = rvg_graphics_device_create(&config, &device_);
     if (status != RVG_OK || !device_) {
       say("no graphics device (status %u)", status);
