@@ -22,7 +22,7 @@ import java.util.zip.ZipFile;
  * the root at every boot, so that they are always of the package's build: the speaker's
  * driver (guest/audio, scripts/build-audio.sh), which scripts/install-audio.sh puts there
  * from a computer, and the installer and DNS daemons with their launchd jobs.
- * The app also installs the managed preference for an 8-bit framebuffer.
+ * The app also installs the managed preference for an extended-colour framebuffer.
  */
 final class GuestFiles {
     private static final String TAG = "iDroid";
@@ -32,27 +32,32 @@ final class GuestFiles {
     static void install(Context c, File root) {
         copy(c, "assets/audio/iDroidAudio.driver/", new File(root, "Library/Audio/Plug-Ins/HAL/iDroidAudio.driver"));
         if (copy(c, "assets/daemons/", new File(root, "usr/libexec")) > 0) daemonJobs(c, root);
-        shallowFramebuffer(root);
+        deepFramebuffer(root);
     }
 
     /**
-     * Core Animation composites into an 8-bit framebuffer: a managed preference of the user,
-     * CAEnableDeepFramebuffer false, which `fwprep data` writes into a Data volume it makes, and
-     * this into one made before. Without it the firmware's display (extended colour) gets a
-     * deep framebuffer, RGB10A8_2P_XR10 with its alpha in a plane of its own, whose pipelines
-     * read that plane in place, which a GPU without VK_EXT_attachment_feedback_loop_layout
-     * cannot (backboardd aborts), and whose 10-bit words the display shows as 8-bit ones.
-     * A file there with the key is left as it is.
+     * Core Animation's extended-colour framebuffer (RGB10A8_2P_XR10) uses a separate alpha
+     * plane. The Metal-to-Vulkan runtime reads that plane through an input attachment on PanVK,
+     * preserving the 10-bit path for extended-range effects such as Liquid Glass.
      */
-    private static void shallowFramebuffer(File root) {
+    private static void deepFramebuffer(File root) {
         File f = new File(root, "private/var/Managed Preferences/mobile/.GlobalPreferences.plist");
         String key = "CAEnableDeepFramebuffer";
         try {
-            if (f.exists() && new String(readAll(f), java.nio.charset.StandardCharsets.ISO_8859_1).contains(key)) return;
+            String plist = null;
+            if (f.exists()) {
+                String existing = new String(readAll(f), java.nio.charset.StandardCharsets.ISO_8859_1);
+                if (existing.contains("<key>" + key + "</key>\n\t<true/>")) return;
+                String disabled = "<key>" + key + "</key>\n\t<false/>";
+                if (existing.contains(disabled)) plist = existing.replace(disabled,
+                        "<key>" + key + "</key>\n\t<true/>");
+            }
             if (!f.getParentFile().isDirectory() && !f.getParentFile().mkdirs()) throw new IOException("no " + f.getParent());
-            String plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                    + "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-                    + "<plist version=\"1.0\">\n<dict>\n\t<key>" + key + "</key>\n\t<false/>\n</dict>\n</plist>\n";
+            if (plist == null) {
+                plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                        + "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+                        + "<plist version=\"1.0\">\n<dict>\n\t<key>" + key + "</key>\n\t<true/>\n</dict>\n</plist>\n";
+            }
             File fresh = new File(f.getPath() + ".new");
             try (OutputStream out = new FileOutputStream(fresh)) {
                 out.write(plist.getBytes(java.nio.charset.StandardCharsets.UTF_8));
