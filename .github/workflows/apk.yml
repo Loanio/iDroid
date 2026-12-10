@@ -43,7 +43,7 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-version
 
       - name: PanVK driver and Android loader
-        run: scripts/build-panvk.sh
+        run: bash scripts/build-panvk.sh
 
       - uses: actions/setup-go@v7
         with:
