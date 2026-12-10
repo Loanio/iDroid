@@ -56,6 +56,19 @@ if [ -f build/gpu/host/bin/gpu-host ] && [ -d build/gpu/bundle/reims-graphics.bu
 else
   echo "build-apk.sh: no build/gpu: the app will draw on the CPU"
 fi
+# Optional PanVK support for Mali devices: the HAL, its Android loader hooks, and licenses.
+if [ -f build/gpu/panvk/libvulkan_panfrost.so ] && [ -f build/gpu/adrenotools/libadrenotools.so ]; then
+  for lib in libadrenotools.so libmain_hook.so libfile_redirect_hook.so libgsl_alloc_hook.so libhook_impl.so; do
+    cp "build/gpu/adrenotools/$lib" "$O/lib/arm64-v8a/$lib"
+  done
+  mkdir -p "$O/assets/gpu/panvk"
+  cp build/gpu/panvk/libvulkan_panfrost.so "$O/assets/gpu/panvk/"
+  cp build/gpu/panvk/NOTICE.txt "$O/assets/gpu/panvk/"
+  cp build/gpu/panvk/ADRENOTOOLS-LICENSE.txt "$O/assets/gpu/panvk/"
+  (cd "$O" && zip -q -r base.apk lib/arm64-v8a/libadrenotools.so lib/arm64-v8a/libmain_hook.so \
+    lib/arm64-v8a/libfile_redirect_hook.so lib/arm64-v8a/libgsl_alloc_hook.so \
+    lib/arm64-v8a/libhook_impl.so assets/gpu/panvk)
+fi
 # The firmware's preparation on the device (tools/fwprep, Go with cgo for LZFSE): what the
 # app's first-run guide runs after the download (app/src/.../FirmwareInstall.java).
 if command -v go >/dev/null; then
