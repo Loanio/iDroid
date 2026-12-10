@@ -17,6 +17,9 @@ set -eu
 SOURCES="reims-vgpu https://github.com/steelbrain/reims-vgpu abc5591f05303feed659d4236edfdef15c03aec7
 metal2vulkan https://github.com/steelbrain/metal2vulkan ea3ae5c095719234b213ec521b67e16b5dffc6d5"
 status=0
+# A diff without what follows a hunk's line numbers: the name of the function it is in, which
+# depends on the git that wrote it (its attributes and diff drivers), not on the change.
+hunks() { sed 's/^\(@@ -[0-9,]* +[0-9,]* @@\).*/\1/'; }
 while read -r name url rev; do
     dir=$GPU_SRC/$name
     patch=$REPO/gpu/patches/$name.patch
@@ -58,7 +61,16 @@ while read -r name url rev; do
          git -C "$dir" diff --quiet -- crates/metal2vulkan-runtime/src/instance.rs crates/metal2vulkan-runtime/src/floor.rs crates/metal2vulkan-runtime/src/tests/floor.rs; then
         git -C "$dir" apply --intent-to-add --whitespace=nowarn "$REPO/gpu/patches/metal2vulkan-panvk.patch"
         echo "$name: applied the PanVK loader patch"
-    elif [ "$name" != metal2vulkan ] && git -C "$dir" diff --full-index | cmp -s - "$patch"; then
+    elif [ "$name" = metal2vulkan ] && \
+         cmp -s <(git -C "$dir" diff --full-index -- . ':(exclude)crates/metal2vulkan-runtime/src/instance.rs' ':(exclude)crates/metal2vulkan-runtime/src/floor.rs' ':(exclude)crates/metal2vulkan-runtime/src/tests/floor.rs' | hunks) <(hunks < "$patch") && \
+         cmp -s <(git -C "$dir" diff --full-index -- crates/metal2vulkan-runtime/src/instance.rs crates/metal2vulkan-runtime/src/floor.rs crates/metal2vulkan-runtime/src/tests/floor.rs | hunks) <(hunks < "$REPO/gpu/patches/metal2vulkan-panvk.patch"); then
+        echo "$name: matches its GPU and PanVK patches"
+    elif [ "$name" = metal2vulkan ] && \
+         cmp -s <(git -C "$dir" diff --full-index -- . ':(exclude)crates/metal2vulkan-runtime/src/instance.rs' ':(exclude)crates/metal2vulkan-runtime/src/floor.rs' ':(exclude)crates/metal2vulkan-runtime/src/tests/floor.rs' | hunks) <(hunks < "$patch") && \
+         git -C "$dir" diff --quiet -- crates/metal2vulkan-runtime/src/instance.rs crates/metal2vulkan-runtime/src/floor.rs crates/metal2vulkan-runtime/src/tests/floor.rs; then
+        git -C "$dir" apply --intent-to-add --whitespace=nowarn "$REPO/gpu/patches/metal2vulkan-panvk.patch"
+        echo "$name: applied the PanVK loader patch"
+    elif [ "$name" != metal2vulkan ] && cmp -s <(git -C "$dir" diff --full-index | hunks) <(hunks < "$patch"); then
         echo "$name: matches gpu/patches/$name.patch"
     else
         echo "$name: $dir differs from gpu/patches/$name.patch (gpu-sources.sh save writes its changes there)"
